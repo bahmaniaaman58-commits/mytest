@@ -1,0 +1,53 @@
+# Save in .github/workflows/ on the default branch.
+# In your repository root, add windows-test.ps1 or windows_test.py for project tests.
+# This job runs tests only. It does not provide a desktop or remote login.
+name: Windows project test
+
+'on': [workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out project
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run project tests and write the summary
+        shell: python
+        run: |
+          import os
+          import platform
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          def report(message):
+              print(message, flush=True)
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+                  print(message, file=out)
+
+          report("## Windows project test")
+          report(f"{platform.system()} {platform.version()} | Python {platform.python_version()}\n")
+          tests = {
+              "windows-test.ps1": ["pwsh", "-NoProfile", "-NonInteractive", "-File"],
+              "windows_test.py": [sys.executable],
+          }
+          found = False
+          failed = False
+          for filename, command in tests.items():
+              if Path(filename).is_file():
+                  found = True
+                  print(f"Running {filename}", flush=True)
+                  code = subprocess.run(command + [filename]).returncode
+                  status = "Passed" if code == 0 else f"Failed (exit {code})"
+                  report(f"- `{filename}` | {status}")
+                  failed = failed or code != 0
+          if not found:
+              report("No project tests ran. Add `windows-test.ps1` or `windows_test.py` at the repository root and run again.")
+          sys.exit(1 if failed else 0)
